@@ -14,6 +14,7 @@ use Filament\Forms\Components\RichEditor\FileAttachmentProviders\Contracts\FileA
 use Filament\Forms\Components\RichEditor\Models\Contracts\HasRichContent;
 use Filament\Forms\Components\RichEditor\Plugins\Contracts\RichContentPlugin;
 use Filament\Forms\Components\RichEditor\RichContentAttribute;
+use Filament\Forms\Components\RichEditor\MentionProviders\MentionProvider;
 use Filament\Forms\Components\RichEditor\RichContentCustomBlock;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Forms\Components\RichEditor\RichEditorTool;
@@ -27,6 +28,8 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Filament\Support\Components\Attributes\ExposedLivewireMethod;
+use Livewire\Attributes\Renderless;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Tiptap\Editor;
 
@@ -44,9 +47,9 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
      */
     protected string $view = 'filament-forms::components.rich-editor';
 
-    protected string | Closure | null $uploadingFileMessage = null;
+    protected string|Closure|null $uploadingFileMessage = null;
 
-    protected bool | Closure | null $isJson = null;
+    protected bool|Closure|null $isJson = null;
 
     /**
      * @var array<RichContentPlugin | Closure>
@@ -61,20 +64,25 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @var array<string> | Closure | null
      */
-    protected array | Closure | null $mergeTags = null;
+    protected array|Closure|null $mergeTags = null;
+
+    /**
+     * @var array<MentionProvider | Closure | array<string, mixed>> | Closure | null
+     */
+    protected array|Closure|null $mentions = null;
 
     /**
      * @var array<class-string<RichContentCustomBlock>> | Closure | null
      */
-    protected array | Closure | null $customBlocks = null;
+    protected array|Closure|null $customBlocks = null;
 
-    protected string | Closure | null $noMergeTagSearchResultsMessage = null;
+    protected string|Closure|null $noMergeTagSearchResultsMessage = null;
 
     protected ?Closure $getFileAttachmentUrlFromAnotherRecordUsing = null;
 
     protected ?Closure $saveFileAttachmentFromAnotherRecordUsing = null;
 
-    protected string | Closure | null $activePanel = null;
+    protected string|Closure|null $activePanel = null;
 
     /**
      * @var array<string, class-string<RichContentCustomBlock>>
@@ -84,7 +92,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @var array<string | array<string>> | Closure | null
      */
-    protected array | Closure | null $floatingToolbars = null;
+    protected array|Closure|null $floatingToolbars = null;
 
     /**
      * @var array<string, string | TextColor> | Closure | null
@@ -346,6 +354,15 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
                         'content' => [],
                     ])
                     ->descendants(function (object &$node) use ($component, &$fileAttachmentIds): void {
+                        // Strip label from mentions before saving
+                        if (($node->type ?? null) === 'mention') {
+                            if (isset($node->attrs) && isset($node->attrs->label)) {
+                                unset($node->attrs->label);
+                            }
+
+                            return;
+                        }
+
                         if ($node->type !== 'image') {
                             return;
                         }
@@ -412,6 +429,15 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
                         'content' => [],
                     ])
                     ->descendants(function (object &$node) use ($component, &$fileAttachmentIds): void {
+                        // Strip label from mentions before saving
+                        if (($node->type ?? null) === 'mention') {
+                            if (isset($node->attrs) && isset($node->attrs->label)) {
+                                unset($node->attrs->label);
+                            }
+
+                            return;
+                        }
+
                         if ($node->type !== 'image') {
                             return;
                         }
@@ -467,10 +493,12 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
         return parent::isDehydrated();
     }
 
+
+
     /**
      * @param  array<RichContentPlugin> | Closure  $extensions
      */
-    public function plugins(array | Closure $extensions): static
+    public function plugins(array|Closure $extensions): static
     {
         $this->plugins = [
             ...$this->plugins,
@@ -483,7 +511,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @param  array<RichEditorTool> | Closure  $tools
      */
-    public function tools(array | Closure $tools): static
+    public function tools(array|Closure $tools): static
     {
         $this->tools = [
             ...$this->tools,
@@ -523,7 +551,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
         );
     }
 
-    public function uploadingFileMessage(string | Closure | null $message): static
+    public function uploadingFileMessage(string|Closure|null $message): static
     {
         $this->uploadingFileMessage = $message;
 
@@ -535,7 +563,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
         return $this->evaluate($this->uploadingFileMessage) ?? __('filament-forms::components.rich_editor.uploading_file_message');
     }
 
-    public function json(bool | Closure | null $condition = true): static
+    public function json(bool|Closure|null $condition = true): static
     {
         $this->isJson = $condition;
 
@@ -563,7 +591,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
             ...$this->getContentAttribute()?->getPlugins() ?? [],
             ...array_reduce(
                 $this->plugins,
-                function (array $carry, RichContentPlugin | Closure $plugin): array {
+                function (array $carry, RichContentPlugin|Closure $plugin): array {
                     if ($plugin instanceof Closure) {
                         $plugin = $this->evaluate($plugin);
                     }
@@ -610,7 +638,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
                 ),
                 ...array_reduce(
                     $this->tools,
-                    function (array $carry, RichEditorTool | Closure $tool): array {
+                    function (array $carry, RichEditorTool|Closure $tool): array {
                         if ($tool instanceof Closure) {
                             $tool = $this->evaluate($tool);
                         }
@@ -762,7 +790,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @param  array<string> | Closure | null  $tags
      */
-    public function mergeTags(array | Closure | null $tags): static
+    public function mergeTags(array|Closure|null $tags): static
     {
         $this->mergeTags = $tags;
 
@@ -774,27 +802,152 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
      */
     public function getMergeTags(): array
     {
-        $mergeTags = $this->evaluate($this->mergeTags) ?? $this->getContentAttribute()?->getMergeTags() ?? [];
+        $evaluated = $this->evaluate($this->mergeTags);
 
-        return Arr::mapWithKeys(
-            $mergeTags,
-            fn (string $label, int | string $id): array => [(is_string($id) ? $id : $label) => $label],
+        if (is_array($evaluated)) {
+            return $evaluated;
+        }
+
+        $fromAttribute = $this->getContentAttribute()?->getMergeTags();
+
+        return is_array($fromAttribute) ? $fromAttribute : [];
+    }
+
+    /**
+     * @param  array<MentionProvider | Closure | array<string, mixed>> | Closure | null  $mentions
+     */
+    public function mentions(array|Closure|null $mentions): static
+    {
+        $existing = $this->mentions;
+
+        $this->mentions = [
+            ...is_array($existing) ? $existing : Arr::wrap($existing),
+            ...is_array($mentions) ? $mentions : Arr::wrap($mentions),
+        ];
+
+        return $this;
+    }
+
+    /**
+     * @return array<MentionProvider>
+     */
+    public function getMentionProviders(): array
+    {
+        $configured = $this->evaluate($this->mentions) ?? [];
+
+        $providers = [];
+
+        foreach (Arr::wrap($configured) as $mention) {
+            if ($mention instanceof MentionProvider) {
+                $providers[] = $mention;
+
+                continue;
+            }
+
+            if (is_array($mention)) {
+                $char = strval($mention['char'] ?? '@');
+
+                $provider = MentionProvider::make($char);
+
+                if (array_key_exists('items', $mention) && is_array($mention['items'])) {
+                    $provider->options($mention['items']);
+                }
+
+                $providers[] = $provider;
+
+                continue;
+            }
+        }
+
+        return $providers;
+    }
+
+    /**
+     * Normalized for JS: [ { char: '@', items: [...] }, ... ]
+     *
+     * @return array<int, array{char: string, items: array<mixed>}> 
+     */
+    public function getMentionsForJs(): array
+    {
+        return array_map(
+            function (MentionProvider $provider): array {
+                return [
+                    'char' => $provider->getChar(),
+                    'items' => $provider->resolveItems(''),
+                    'extraAttributes' => $provider->getExtraAttributes(),
+                ];
+            },
+            $this->getMentionProviders(),
         );
     }
 
-    public function noMergeTagSearchResultsMessage(string | Closure | null $message): static
+    /**
+     * @return array<mixed>
+     */
+    #[ExposedLivewireMethod]
+    #[Renderless]
+    public function getMentionSearchResultsForJs(?string $search = null, ?string $char = '@'): array
+    {
+        $char = $char ?? '@';
+
+        $providers = $this->getMentionProviders();
+
+        $provider = collect($providers)->first(function (MentionProvider $p) use ($char): bool {
+            return $p->getChar() === $char;
+        }) ?? ($providers[0] ?? null);
+
+        if (! $provider) {
+            return [];
+        }
+
+        return $provider->resolveItems($search ?? '');
+    }
+
+    /**
+     * Resolve the display label for a mention by id and char.
+     *
+     * @return array{label: ?string}
+     */
+    #[ExposedLivewireMethod]
+    #[Renderless]
+    public function getMentionLabelForJs(mixed $id = null, ?string $char = '@'): array
+    {
+        $char = $char ?? '@';
+
+        $providers = $this->getMentionProviders();
+
+        $provider = collect($providers)->first(function (MentionProvider $p) use ($char): bool {
+            return $p->getChar() === $char;
+        }) ?? ($providers[0] ?? null);
+
+        if (! $provider) {
+            return ['label' => null];
+        }
+
+        return [
+            'label' => $provider->getOptionLabelForId($id),
+        ];
+    }
+
+    public function hasMentions(): bool
+    {
+        return isset($this->mentions);
+    }
+
+
+    public function noMergeTagSearchResultsMessage(string|Closure|null $message): static
     {
         $this->noMergeTagSearchResultsMessage = $message;
 
         return $this;
     }
 
-    public function getNoMergeTagSearchResultsMessage(): string | Htmlable
+    public function getNoMergeTagSearchResultsMessage(): string|Htmlable
     {
         return $this->evaluate($this->noMergeTagSearchResultsMessage) ?? __('filament-forms::components.rich_editor.no_merge_tag_search_results_message');
     }
 
-    public function activePanel(string | Closure | null $panel): static
+    public function activePanel(string|Closure|null $panel): static
     {
         $this->activePanel = $panel;
 
@@ -809,7 +962,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @param  array<class-string<RichContentCustomBlock>> | Closure | null  $blocks
      */
-    public function customBlocks(array | Closure | null $blocks): static
+    public function customBlocks(array|Closure|null $blocks): static
     {
         $this->customBlocks = $blocks;
 
@@ -851,7 +1004,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
     /**
      * @param  array<string | array<string>> | Closure | null  $toolbars
      */
-    public function floatingToolbars(array | Closure | null $toolbars): static
+    public function floatingToolbars(array|Closure|null $toolbars): static
     {
         $this->floatingToolbars = $toolbars;
 
@@ -927,7 +1080,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained
         return $rules;
     }
 
-    public function getRequiredValidationRule(): string | Closure
+    public function getRequiredValidationRule(): string|Closure
     {
         if (! $this->isRequired()) {
             return 'nullable';
