@@ -2,7 +2,10 @@
 
 namespace Filament\Schemas\Components\Utilities;
 
+use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Schemas\Components\Component;
+use Illuminate\Support\Carbon;
 
 class Get
 {
@@ -30,5 +33,58 @@ class Get
         }
 
         return $component->getState();
+    }
+
+    public function string(string $key, bool $isAbsolute = false): string
+    {
+        return (string) $this($key, $isAbsolute);
+    }
+
+    public function integer(string $key, bool $isAbsolute = false): int
+    {
+        return (int) $this($key, $isAbsolute);
+    }
+
+    public function float(string $key, bool $isAbsolute = false): float
+    {
+        return (float) $this($key, $isAbsolute);
+    }
+
+    public function boolean(string $key, bool $isAbsolute = false): bool
+    {
+        return (bool) $this($key, $isAbsolute);
+    }
+
+    /**
+     * @return array<mixed, mixed>
+     */
+    public function array(string $key, bool $isAbsolute = false): array
+    {
+        return (array) ($this($key, $isAbsolute) ?? []);
+    }
+
+    public function date(string $key, bool $isAbsolute = false): ?CarbonInterface
+    {
+        $state = $this($key, $isAbsolute);
+
+        if (blank($state)) {
+            return null;
+        }
+
+        return Carbon::parse($state);
+    }
+
+    /**
+     * @param  class-string<BackedEnum>  $enumClass
+     */
+    public function enum(string $key, string $enumClass, bool $isAbsolute = false): ?BackedEnum
+    {
+        $state = $this($key, $isAbsolute);
+
+        if (blank($state)) {
+            return null;
+        }
+
+        return $enumClass::tryFrom($state);
     }
 }
